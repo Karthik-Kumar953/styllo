@@ -39,7 +39,7 @@ const sessionSchema = new mongoose.Schema({
   result: { type: mongoose.Schema.Types.Mixed, required: true },
 
   // ── Metadata ──
-  aiModel:    { type: String, default: "llama-4-scout" },
+  aiModel:    { type: String }, // model id that actually produced the result
   durationMs: { type: Number },
   createdAt:  { type: Date, default: Date.now, index: true },
 });

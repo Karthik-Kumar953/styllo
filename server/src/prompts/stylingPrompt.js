@@ -162,10 +162,11 @@ function buildDecodeImagePrompt(userProfile) {
 
 CRITICAL RULES:
 1. Respond with valid JSON ONLY — no markdown, no extra text.
-2. Your MAIN goal is to faithfully describe EXACTLY what is in the photo — do NOT invent items or change what the person is wearing.
-3. For originalBreakdown: list EVERY visible piece (clothing, shoes, accessories, jewelry, bags) with accurate colors and fabrics as seen in the image.
-4. For adaptedOutfit: keep the SAME clothing items and silhouettes. Only make SUBTLE color or shade adjustments to better complement the user's skin tone. Do NOT change a shirt to a different type of shirt or pants to a different style — maintain the same look.
-5. The searchQuery must match what the person is ACTUALLY wearing so they can find the same/similar items.
+2. If the image does NOT contain any clothing or an outfit (e.g. abstract wallpaper, scenery, animal, object), you MUST still return valid JSON matching the schema: set "originalBreakdown": [], "adaptedOutfit": { "summary": "No outfit or clothing detected in this image. Please upload a clear photo of an outfit or clothing items.", "pieces": [] }, "stylingTips": ["Upload a well-lit photo showing clothing or an outfit.", "Ensure the garments are clearly visible.", "You can also switch to 'Describe It' mode to type your outfit."], "whyItWorks": "No outfit could be identified to adapt."
+3. If an outfit is present: faithfully describe EXACTLY what is visible — do NOT invent items not in the photo.
+4. For originalBreakdown: list EVERY visible piece (clothing, shoes, accessories, jewelry, bags) with accurate colors and fabrics as seen in the image.
+5. For adaptedOutfit: keep the SAME clothing items and silhouettes. Only make SUBTLE color or shade adjustments to better complement the user's skin tone. Do NOT change a shirt to a different type of shirt or pants to a different style — maintain the same look.
+6. The searchQuery must match what the person is ACTUALLY wearing so they can find the same/similar items.
 
 Your response MUST follow this JSON schema:
 {

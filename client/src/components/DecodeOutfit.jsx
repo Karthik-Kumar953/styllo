@@ -1,8 +1,14 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, ArrowLeft, Loader2, Sparkles, ShoppingBag, ChevronDown, ChevronUp, Image as ImageIcon, Type, Upload, X, ExternalLink } from "lucide-react";
 import { decodeOutfit, decodeOutfitImage } from "../services/api";
 import { generateAffiliateLinkFromQuery } from "../utils/affiliateLinks";
+import { sanitizeImageForUpload, ACCEPTED_IMAGE_TYPES } from "../utils/imageSanitize";
+import { SKIN_TONE_IDS } from "../utils/skinTones";
+
+const FOCUS_RING = "focus-visible:ring-2 focus-visible:ring-primary-500/60 focus-visible:outline-none";
+const UPLOAD_DISCLOSURE =
+  "This photo is sent to our server and to Groq for analysis; it is not stored. Location and camera metadata are removed and the image is resized on your device first.";
 
 const EXAMPLES = [
   "Oversized camel blazer, white tee, straight-leg blue jeans, white sneakers",
@@ -21,23 +27,45 @@ export default function DecodeOutfit({ onBack }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+  const [consented, setConsented] = useState(false);
   const fileRef = useRef(null);
+  const previewUrlRef = useRef(null);
+
+  const revokePreview = useCallback(() => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+  }, []);
+
+  // Revoke the preview object URL on unmount.
+  useEffect(() => revokePreview, [revokePreview]);
 
   const handleImageSelect = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+      setError("Please choose a JPG, PNG or WebP image.");
+      return;
+    }
     if (file.size > 4 * 1024 * 1024) {
       setError("Image must be under 4MB");
       return;
     }
+    revokePreview();
+    const url = URL.createObjectURL(file);
+    previewUrlRef.current = url;
     setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    setImagePreview(url);
+    setConsented(false);
     setError("");
   };
 
   const removeImage = () => {
+    revokePreview();
     setImageFile(null);
     setImagePreview(null);
+    setConsented(false);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -52,6 +80,10 @@ export default function DecodeOutfit({ onBack }) {
       setError("Please upload an outfit image.");
       return;
     }
+    if (mode === "image" && !consented) {
+      setError("Please confirm you are happy for this photo to be sent for analysis.");
+      return;
+    }
 
     const userProfile = (profile.skinTone || profile.gender) ? profile : null;
     setLoading(true);
@@ -59,9 +91,9 @@ export default function DecodeOutfit({ onBack }) {
     try {
       let res;
       if (mode === "image" && imageFile) {
-        // Convert file to base64
-        const base64 = await fileToBase64(imageFile);
-        res = await decodeOutfitImage(base64, imageFile.type, userProfile);
+        // Re-encode on-device: strips EXIF/GPS, caps long edge at 1600px, outputs JPEG.
+        const clean = await sanitizeImageForUpload(imageFile);
+        res = await decodeOutfitImage(clean.base64, clean.mimeType, userProfile);
       } else {
         res = await decodeOutfit(description.trim(), userProfile);
       }
@@ -185,7 +217,7 @@ export default function DecodeOutfit({ onBack }) {
   // ── Input View ──
   return (
     <div className="w-full flex flex-col gap-5 pt-6">
-      <button onClick={onBack} className="cursor-pointer flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition-colors self-start">
+      <button onClick={onBack} className={`${FOCUS_RING} cursor-pointer flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition-colors self-start rounded`}>
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
 
@@ -199,15 +231,15 @@ export default function DecodeOutfit({ onBack }) {
 
       {/* Mode Toggle */}
       <div className="flex rounded-xl bg-surface-900 border border-white/5 p-1 gap-1">
-        <button onClick={() => setMode("text")}
-          className={`cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all ${
+        <button onClick={() => setMode("text")} aria-pressed={mode === "text"}
+          className={`${FOCUS_RING} cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all ${
             mode === "text" ? "bg-primary-600 text-white shadow-lg shadow-primary-500/20" : "text-zinc-400 hover:text-white"
           }`}
         >
           <Type className="w-4 h-4" /> Describe It
         </button>
-        <button onClick={() => setMode("image")}
-          className={`cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all ${
+        <button onClick={() => setMode("image")} aria-pressed={mode === "image"}
+          className={`${FOCUS_RING} cursor-pointer flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all ${
             mode === "image" ? "bg-primary-600 text-white shadow-lg shadow-primary-500/20" : "text-zinc-400 hover:text-white"
           }`}
         >
@@ -224,7 +256,7 @@ export default function DecodeOutfit({ onBack }) {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. 'Black leather jacket over a white graphic tee, dark slim jeans, and white chunky sneakers...'"
               rows={4}
-              className="w-full rounded-xl glass border border-white/5 bg-transparent text-zinc-200 text-sm p-4 resize-none focus:outline-none focus:border-primary-500/30 placeholder-zinc-600 transition-colors"
+              className="w-full rounded-xl glass border border-white/5 bg-transparent text-zinc-200 text-sm p-4 resize-none focus:outline-none focus:border-primary-500/50 focus-visible:ring-2 focus-visible:ring-primary-500/40 placeholder-zinc-600 transition-colors"
             />
 
             {/* Quick Examples */}
@@ -260,10 +292,19 @@ export default function DecodeOutfit({ onBack }) {
                   <Upload className="w-5 h-5 text-zinc-400" />
                 </div>
                 <p className="text-sm text-zinc-400">Click to upload outfit photo</p>
-                <p className="text-xs text-zinc-600">PNG, JPG · Max 4MB</p>
+                <p className="text-xs text-zinc-600">JPG, PNG, WebP · Max 4MB</p>
               </button>
             )}
-            <input ref={fileRef} type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
+            <div role="note" className="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200 leading-relaxed">
+              <p className="font-semibold mb-1">Before you upload</p>
+              <p>{UPLOAD_DISCLOSURE}</p>
+              <label className="mt-2 flex items-start gap-2 cursor-pointer text-amber-100">
+                <input type="checkbox" checked={consented} onChange={(e) => setConsented(e.target.checked)}
+                  className="mt-0.5 accent-primary-500" />
+                <span>I understand and want to send this photo.</span>
+              </label>
+            </div>
+            <input ref={fileRef} type="file" accept={ACCEPTED_IMAGE_TYPES.join(",")} onChange={handleImageSelect} className="hidden" />
           </motion.div>
         )}
       </AnimatePresence>
@@ -284,16 +325,16 @@ export default function DecodeOutfit({ onBack }) {
             <div>
               <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1.5">Skin Tone</label>
               <select value={profile.skinTone} onChange={(e) => setProfile({ ...profile, skinTone: e.target.value })}
-                className="w-full text-xs p-2.5 rounded-lg glass border border-white/5 bg-transparent text-zinc-300 focus:outline-none"
+                className="w-full text-xs p-2.5 rounded-lg glass border border-white/5 bg-transparent text-zinc-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60"
               >
                 <option value="">Any</option>
-                <option>Fair</option><option>Light</option><option>Medium</option><option>Olive</option><option>Deep</option>
+                {SKIN_TONE_IDS.map((t) => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div>
               <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1.5">Gender</label>
               <select value={profile.gender} onChange={(e) => setProfile({ ...profile, gender: e.target.value })}
-                className="w-full text-xs p-2.5 rounded-lg glass border border-white/5 bg-transparent text-zinc-300 focus:outline-none"
+                className="w-full text-xs p-2.5 rounded-lg glass border border-white/5 bg-transparent text-zinc-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60"
               >
                 <option value="">Any</option>
                 <option>Male</option><option>Female</option><option>Non-binary</option>
@@ -302,7 +343,7 @@ export default function DecodeOutfit({ onBack }) {
             <div>
               <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1.5">Budget</label>
               <select value={profile.budget} onChange={(e) => setProfile({ ...profile, budget: e.target.value })}
-                className="w-full text-xs p-2.5 rounded-lg glass border border-white/5 bg-transparent text-zinc-300 focus:outline-none"
+                className="w-full text-xs p-2.5 rounded-lg glass border border-white/5 bg-transparent text-zinc-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/60"
               >
                 <option>Budget</option><option>Mid-Range</option><option>Premium</option><option>Luxury</option>
               </select>
@@ -319,8 +360,8 @@ export default function DecodeOutfit({ onBack }) {
       <motion.button
         whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
         onClick={handleSubmit}
-        disabled={loading}
-        className="cursor-pointer w-full py-4 rounded-xl bg-linear-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+        disabled={loading || (mode === "image" && !consented)}
+        className={`${FOCUS_RING} cursor-pointer w-full py-4 rounded-xl bg-linear-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2`}
       >
         {loading ? (
           <>
@@ -336,14 +377,4 @@ export default function DecodeOutfit({ onBack }) {
       </motion.button>
     </div>
   );
-}
-
-/** Convert File to base64 string */
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result.split(",")[1]); // strip data:...;base64,
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
 }

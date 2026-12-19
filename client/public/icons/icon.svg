@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Styllo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#150f28"/><stop offset="1" stop-color="#06030f"/></linearGradient>
+    <linearGradient id="fg" x1="0" y1="0.25" x2="0" y2="0.75"><stop offset="0" stop-color="#9333ea"/><stop offset="1" stop-color="#f43f5e"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="113" fill="url(#bg)"/>
+  <path d="M 301.1 159.27 A 58.88 58.88 0 1 0 256 256 A 58.88 58.88 0 1 1 210.9 352.73" fill="none" stroke="url(#fg)" stroke-width="39.94" stroke-linecap="round"/>
+</svg>

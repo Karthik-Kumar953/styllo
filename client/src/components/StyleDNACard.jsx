@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { toPng } from "html-to-image";
 import { Download, Share2, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import { normalizeStyleScore } from "../utils/styleScore";
 
 /**
  * StyleDNACard — Spotify-Wrapped–style shareable identity card.
@@ -49,7 +50,8 @@ export default function StyleDNACard({ dna, colors = [], skinTone, onClose }) {
   if (!dna) return null;
 
   const topColors = (colors || []).slice(0, 5);
-  const percentile = Math.max(88, Math.min(99, (dna.styleScore || 85) + Math.floor(Math.random() * 8)));
+  // Only show a score when the AI actually returned one; no fallback, no invented ranking.
+  const styleScore = normalizeStyleScore(dna.styleScore);
   const seasonEmoji = { Spring: "🌸", Summer: "☀️", Autumn: "🍂", Winter: "❄️" }[dna.colorSeason] || "✨";
 
   const handleDownload = async () => {
@@ -128,6 +130,7 @@ export default function StyleDNACard({ dna, colors = [], skinTone, onClose }) {
         {/* Close */}
         <button
           onClick={onClose}
+          aria-label="Close card preview"
           style={{
             position: "absolute", top: -8, right: -8, zIndex: 50,
             width: 32, height: 32, borderRadius: "50%",
@@ -163,7 +166,7 @@ export default function StyleDNACard({ dna, colors = [], skinTone, onClose }) {
               fontFamily: "'Inter', 'Segoe UI', sans-serif",
             }}
           >
-            <InnerCard dna={dna} topColors={topColors} skinTone={skinTone} percentile={percentile} seasonEmoji={seasonEmoji} />
+            <InnerCard dna={dna} topColors={topColors} skinTone={skinTone} styleScore={styleScore} seasonEmoji={seasonEmoji} />
           </div>
         </div>
 
@@ -209,7 +212,7 @@ export default function StyleDNACard({ dna, colors = [], skinTone, onClose }) {
 /* ─────────────────────────────────────────────────────
    The actual 1080×1920 card — 9:16 Story format
    ───────────────────────────────────────────────────── */
-function InnerCard({ dna, topColors, skinTone, percentile, seasonEmoji }) {
+function InnerCard({ dna, topColors, skinTone, styleScore, seasonEmoji }) {
   const accent = topColors[0]?.hex || "#8b5cf6";
   const accent2 = topColors[1]?.hex || "#ec4899";
   const accent3 = topColors[2]?.hex || "#f59e0b";
@@ -250,7 +253,7 @@ function InnerCard({ dna, topColors, skinTone, percentile, seasonEmoji }) {
             STYLLO
           </span>
         </div>
-        <span style={{ fontSize: 15, fontWeight: 600, color: "rgba(255,255,255,0.25)", letterSpacing: 2 }}>2025</span>
+        <span style={{ fontSize: 15, fontWeight: 600, color: "rgba(255,255,255,0.25)", letterSpacing: 2 }}>{new Date().getFullYear()}</span>
       </div>
 
       {/* ── HERO — Archetype Title ── */}
@@ -270,30 +273,23 @@ function InnerCard({ dna, topColors, skinTone, percentile, seasonEmoji }) {
         </p>
       </div>
 
-      {/* ── SCORE + PERCENTILE row ── */}
-      <div style={{ padding: "36px 64px 0", display: "flex", alignItems: "flex-end", gap: 20, position: "relative", zIndex: 1 }}>
-        <span style={{
-          fontSize: 130, fontWeight: 900, lineHeight: 1,
-          background: `linear-gradient(180deg, ${accent} 20%, ${accent2} 100%)`,
-          WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-        }}>
-          {dna.styleScore || 85}
-        </span>
-        <div style={{ marginBottom: 20 }}>
-          <p style={{ fontSize: 20, fontWeight: 800, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 4 }}>STYLE</p>
-          <p style={{ fontSize: 20, fontWeight: 800, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 4 }}>SCORE</p>
-        </div>
-        <div style={{
-          marginLeft: "auto", marginBottom: 18,
-          padding: "12px 28px", borderRadius: 30,
-          background: `linear-gradient(135deg, ${accent}25, ${accent2}18)`,
-          border: `1px solid ${accent}40`,
-        }}>
-          <span style={{ fontSize: 16, fontWeight: 800, color: accent }}>
-            Top {100 - percentile}% of fashion
+      {/* ── AI STYLE SCORE (only when returned; it is the AI's opinion, not a ranking) ── */}
+      {styleScore !== null && (
+        <div style={{ padding: "36px 64px 0", display: "flex", alignItems: "flex-end", gap: 20, position: "relative", zIndex: 1 }}>
+          <span style={{
+            fontSize: 130, fontWeight: 900, lineHeight: 1,
+            background: `linear-gradient(180deg, ${accent} 20%, ${accent2} 100%)`,
+            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
+          }}>
+            {styleScore}
           </span>
+          <div style={{ marginBottom: 20 }}>
+            <p style={{ fontSize: 20, fontWeight: 800, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 4 }}>AI STYLE</p>
+            <p style={{ fontSize: 20, fontWeight: 800, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 4 }}>SCORE</p>
+            <p style={{ fontSize: 13, fontWeight: 600, color: "rgba(255,255,255,0.3)", marginTop: 6 }}>An AI opinion, not a ranking</p>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── POWER PALETTE ── */}
       <div style={{ padding: "32px 64px 0", position: "relative", zIndex: 1 }}>
@@ -368,7 +364,7 @@ function InnerCard({ dna, topColors, skinTone, percentile, seasonEmoji }) {
             <span style={{ fontSize: 42 }}>👯</span>
             <div>
               <p style={{ fontSize: 11, fontWeight: 800, textTransform: "uppercase", letterSpacing: 5, color: "rgba(255,255,255,0.2)", marginBottom: 6 }}>
-                STYLE TWIN
+                STYLE INSPIRATION
               </p>
               <p style={{ fontSize: 28, fontWeight: 900, color: "rgba(255,255,255,0.85)" }}>
                 {dna.celebrityMatch}
@@ -413,10 +409,10 @@ function InnerCard({ dna, topColors, skinTone, percentile, seasonEmoji }) {
       }}>
         <div>
           <p style={{ fontSize: 15, fontWeight: 700, color: "rgba(255,255,255,0.15)", marginBottom: 6 }}>
-            Generated by Styllo AI
+            AI-generated styling suggestions
           </p>
           <p style={{ fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,0.1)" }}>
-            Discover your perfect style → styllo.app
+            Discover your style → styllo.app
           </p>
         </div>
         <div style={{

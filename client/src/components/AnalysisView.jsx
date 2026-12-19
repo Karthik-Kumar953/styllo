@@ -3,6 +3,11 @@ import { motion } from "framer-motion";
 import { Loader2, AlertTriangle, RefreshCw } from "lucide-react";
 import { useSkinToneDetection } from "../hooks/useSkinToneDetection";
 import { getRecommendations } from "../services/api";
+import { getCaptureMode } from "../utils/captureSource";
+import { normalizeGender } from "../utils/skinTones";
+
+/** Face-based gender guesses can be wrong; only pre-fill when the model is very sure. */
+const GENDER_PREFILL_MIN_PROBABILITY = 0.9;
 
 const STAGES = [
   { msg: "Initializing AI engine...", icon: "🧠" },
@@ -12,7 +17,7 @@ const STAGES = [
   { msg: "Generating your style guide...", icon: "✨" },
 ];
 
-export default function AnalysisView({ imageFile, onComplete, onError }) {
+export default function AnalysisView({ imageFile, mode, onComplete, onError }) {
   const { analyze, stage, error: detectionError } = useSkinToneDetection();
   const [currentStage, setCurrentStage] = useState(0);
   const [apiError, setApiError] = useState(null);
@@ -22,24 +27,45 @@ export default function AnalysisView({ imageFile, onComplete, onError }) {
     if (started.current) return;
     started.current = true;
 
+    let ticker = null;
     (async () => {
       try {
-        const ticker = setInterval(() => setCurrentStage((s) => Math.min(s + 1, STAGES.length - 1)), 2000);
+        ticker = setInterval(() => setCurrentStage((s) => Math.min(s + 1, STAGES.length - 1)), 2000);
 
         const result = await analyze(imageFile);
         setCurrentStage(STAGES.length - 1);
 
-        // Use auto-detected gender from face-api.js
-        const autoGender = result.detectedGender
-          ? result.detectedGender.charAt(0).toUpperCase() + result.detectedGender.slice(1)
-          : "Male"; // fallback
+        // Pre-fill gender only from a high-probability estimate; otherwise stay neutral.
+        // The user can change it (and regenerate) on the results screen.
+        const estimated = (result.genderProbability || 0) >= GENDER_PREFILL_MIN_PROBABILITY
+          ? normalizeGender(result.detectedGender)
+          : "Unspecified";
+        const captureMode = mode || getCaptureMode(imageFile);
 
-        const apiResult = await getRecommendations(result.skinTone, result.confidence, autoGender);
-        clearInterval(ticker);
-        onComplete({ ...result, ...apiResult, detectedGender: autoGender, genderProbability: result.genderProbability });
+        const apiResult = await getRecommendations(result.skinTone, result.confidence, estimated, {
+          mode: captureMode,
+          undertone: result.undertone,
+        });
+        onComplete({
+          ...result,
+          ...apiResult,
+          // keep client-side values authoritative (server echoes may differ)
+          skinTone: result.skinTone,
+          confidence: result.confidence,
+          undertone: result.undertone,
+          mode: captureMode,
+          gender: estimated === "Unspecified" ? null : estimated,
+          detectedGender: estimated === "Unspecified" ? null : estimated,
+          genderEstimated: estimated !== "Unspecified",
+          genderProbability: result.genderProbability,
+        });
       } catch (err) {
         console.error("Analysis failed:", err);
-        setApiError(detectionError || err.message || "Something went wrong.");
+        // Detection errors get a friendly message from the hook (detectionError); raw codes are never shown.
+        const friendly = /^[A-Z_]+$/.test(err.message || "") ? "Something went wrong. Please try another photo." : err.message;
+        setApiError(friendly || "Something went wrong.");
+      } finally {
+        if (ticker) clearInterval(ticker);
       }
     })();
   }, []);

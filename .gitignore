@@ -1,24 +1,122 @@
+# ---------------------------------------------------------------------------
 # Dependencies
-node_modules
+# ---------------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+.yarn/
+.npm/
 
+# ---------------------------------------------------------------------------
 # Build output
-dist
+# ---------------------------------------------------------------------------
+dist/
+build/
+dev-dist/
+client/build_output.txt
+*.tsbuildinfo
 
-# Environment variables (NEVER commit these)
+# ---------------------------------------------------------------------------
+# Environment variables and secrets (NEVER commit these)
+# ---------------------------------------------------------------------------
 .env
-.env.local
-.env.production.local
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
 
-# Vercel
-.vercel
+# ---------------------------------------------------------------------------
+# Tests, coverage and reports
+# ---------------------------------------------------------------------------
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+e2e/.work/
+junit*.xml
 
+# ---------------------------------------------------------------------------
 # Logs
+# ---------------------------------------------------------------------------
+logs/
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# OS files
+# ---------------------------------------------------------------------------
+# Caches and temporary files
+# ---------------------------------------------------------------------------
+.cache/
+.vite/
+.eslintcache
+.stylelintcache
+.parcel-cache/
+tmp/
+temp/
+.tmp*/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*.swo
+*~
+
+# ---------------------------------------------------------------------------
+# Local data: databases, uploads and customer images (privacy: never commit)
+# ---------------------------------------------------------------------------
+*.db
+*.sqlite
+*.sqlite3
+mongo-data/
+data/db/
+uploads/
+server/uploads/
+
+# ---------------------------------------------------------------------------
+# Large model weights (fetched by `npm run setup:mirror-models` in client/)
+# ---------------------------------------------------------------------------
+*.onnx
+*.task
+*.tflite
+
+# ---------------------------------------------------------------------------
+# Deployment tooling
+# ---------------------------------------------------------------------------
+.vercel/
+.netlify/
+.render/
+
+# ---------------------------------------------------------------------------
+# Editors and IDEs
+# ---------------------------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
+
+# ---------------------------------------------------------------------------
+# Operating system files
+# ---------------------------------------------------------------------------
 .DS_Store
 Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
 
-# IDE
-.vscode/settings.json
+# ---------------------------------------------------------------------------
+# Local tool state
+# ---------------------------------------------------------------------------
+.impeccable/
+.claude/settings.local.json

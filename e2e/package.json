@@ -1,0 +1,15 @@
+{
+  "name": "styllo-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Browser journeys for Styllo (isolated stack, synthetic data only, no real providers).",
+  "scripts": {
+    "test": "playwright test",
+    "test:desktop": "playwright test --project=desktop-chrome",
+    "test:mobile": "playwright test --project=mobile-chrome",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

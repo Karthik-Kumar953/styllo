@@ -5,7 +5,7 @@ const features = [
   {
     icon: Microscope,
     title: "Color Science",
-    desc: "LAB color space analysis with K-Means clustering for accurate skin tone detection.",
+    desc: "LAB color space analysis with K-Means clustering to estimate your skin tone, which you can adjust.",
     color: "text-purple-400",
     bg: "bg-purple-500/10",
   },
@@ -18,8 +18,8 @@ const features = [
   },
   {
     icon: Shield,
-    title: "100% Private",
-    desc: "Your photo never leaves the browser. All processing happens on your device.",
+    title: "Private by design",
+    desc: "Selfie analysis runs on your device and your photo is not uploaded. Only the detected skin tone and undertone are sent to generate advice.",
     color: "text-emerald-400",
     bg: "bg-emerald-500/10",
   },

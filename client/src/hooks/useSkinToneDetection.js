@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
 import { detectFace, loadModels } from "../engine/faceDetection";
 import { extractSkinPixelsFromLandmarks, extractSkinPixels, findDominantSkinColor } from "../engine/colorAnalysis";
-import { classifySkinTone } from "../engine/skinClassifier";
+import { classifySkinTone, getUndertone } from "../engine/skinClassifier";
 import { calculateConfidence } from "../engine/confidenceScore";
 
 const ERROR_MESSAGES = {
@@ -11,14 +11,65 @@ const ERROR_MESSAGES = {
   IMAGE_LOAD_FAILED: "Failed to load the image. Please try a different file.",
 };
 
+/** Loads a File into an <img>. Caller must call release() when done. */
 function loadImage(file) {
   return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("IMAGE_LOAD_FAILED"));
-    img.src = URL.createObjectURL(file);
+    const release = () => URL.revokeObjectURL(url);
+    img.onload = () => resolve({ img, release });
+    img.onerror = () => {
+      release();
+      reject(new Error("IMAGE_LOAD_FAILED"));
+    };
+    img.src = url;
   });
+}
+
+/**
+ * Shared pipeline: face -> skin pixels -> dominant colour -> tone/undertone.
+ * `source` is an <img> or <canvas>; `canvas` holds its pixels.
+ */
+async function runPipeline(source, canvas, setStage) {
+  setStage("Loading AI models...");
+  await loadModels();
+
+  setStage("Detecting face...");
+  const face = await detectFace(source);
+  if (!face) throw new Error("NO_FACE_DETECTED");
+
+  setStage("Analyzing skin tone...");
+  const pixels = face.landmarks
+    ? extractSkinPixelsFromLandmarks(canvas, face.landmarks).pixels
+    : extractSkinPixels(canvas, face).pixels;
+  if (pixels.length < 50) throw new Error("INSUFFICIENT_PIXELS");
+
+  const dominant = findDominantSkinColor(pixels);
+  if (!dominant) throw new Error("COLOR_ANALYSIS_FAILED");
+
+  setStage("Classifying...");
+  const skinTone = classifySkinTone(dominant.lab);
+  // Undertone is an estimate from a/b only; the UI lets the user edit it.
+  const undertone = getUndertone(dominant.lab);
+
+  const faceCoverage = (face.width * face.height) / (canvas.width * canvas.height);
+  // Heuristic detection-quality score (lighting/coverage based), NOT accuracy.
+  const confidence = calculateConfidence(dominant, faceCoverage, pixels.length);
+
+  return {
+    skinTone,
+    undertone,
+    confidence,
+    lab: dominant.lab,
+    rgb: dominant.rgb,
+    faceDetected: true,
+    pixelCount: pixels.length,
+    // face-api.js extras (estimates; gender guesses can be wrong)
+    age: face.age || null,
+    detectedGender: face.gender || null,
+    genderProbability: face.genderProbability || null,
+  };
 }
 
 export function useSkinToneDetection() {
@@ -27,74 +78,16 @@ export function useSkinToneDetection() {
   const [error, setError] = useState(null);
   const [stage, setStage] = useState("");
 
-  /**
-   * Analyze from a File (uploaded photo or captured snapshot).
-   */
-  const analyze = useCallback(async (imageFile) => {
+  const run = useCallback(async (work) => {
     setIsAnalyzing(true);
     setError(null);
     setResult(null);
-
     try {
-      // 1 — Load image
-      setStage("Loading image...");
-      const img = await loadImage(imageFile);
-      const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      canvas.getContext("2d").drawImage(img, 0, 0);
-
-      // 2 — Load models + detect face with landmarks
-      setStage("Loading AI models...");
-      await loadModels();
-
-      setStage("Detecting face...");
-      const face = await detectFace(img);
-      if (!face) throw new Error("NO_FACE_DETECTED");
-
-      // 3 — Sample skin pixels using landmarks (precise) or bbox (fallback)
-      setStage("Analyzing skin tone...");
-      let pixels;
-      if (face.landmarks) {
-        const result = extractSkinPixelsFromLandmarks(canvas, face.landmarks);
-        pixels = result.pixels;
-      } else {
-        const result = extractSkinPixels(canvas, face);
-        pixels = result.pixels;
-      }
-      if (pixels.length < 50) throw new Error("INSUFFICIENT_PIXELS");
-
-      // 4 — K-Means clustering → dominant skin color
-      const dominant = findDominantSkinColor(pixels);
-      if (!dominant) throw new Error("COLOR_ANALYSIS_FAILED");
-
-      // 5 — Classify skin tone
-      setStage("Classifying...");
-      const skinTone = classifySkinTone(dominant.lab);
-
-      // 6 — Confidence score
-      const faceCoverage = (face.width * face.height) / (canvas.width * canvas.height);
-      const confidence = calculateConfidence(dominant, faceCoverage, pixels.length);
-
-      const analysisResult = {
-        skinTone,
-        confidence,
-        lab: dominant.lab,
-        rgb: dominant.rgb,
-        faceDetected: true,
-        pixelCount: pixels.length,
-        // face-api.js extras
-        age: face.age || null,
-        detectedGender: face.gender || null,
-        genderProbability: face.genderProbability || null,
-      };
-
+      const analysisResult = await work();
       setResult(analysisResult);
-      URL.revokeObjectURL(img.src);
       return analysisResult;
     } catch (err) {
-      const msg = ERROR_MESSAGES[err.message] || ERROR_MESSAGES.COLOR_ANALYSIS_FAILED;
-      setError(msg);
+      setError(ERROR_MESSAGES[err.message] || ERROR_MESSAGES.COLOR_ANALYSIS_FAILED);
       throw err;
     } finally {
       setIsAnalyzing(false);
@@ -102,63 +95,30 @@ export function useSkinToneDetection() {
     }
   }, []);
 
-  /**
-   * Analyze directly from a canvas (for live capture — no file needed).
-   */
-  const analyzeFromCanvas = useCallback(async (canvas) => {
-    setIsAnalyzing(true);
-    setError(null);
-    setResult(null);
+  /** Analyze from a File (uploaded photo or captured snapshot). */
+  const analyze = useCallback(
+    (imageFile) =>
+      run(async () => {
+        setStage("Loading image...");
+        const { img, release } = await loadImage(imageFile);
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          canvas.getContext("2d").drawImage(img, 0, 0);
+          return await runPipeline(img, canvas, setStage);
+        } finally {
+          release();
+        }
+      }),
+    [run]
+  );
 
-    try {
-      setStage("Loading AI models...");
-      await loadModels();
-
-      setStage("Detecting face...");
-      const face = await detectFace(canvas);
-      if (!face) throw new Error("NO_FACE_DETECTED");
-
-      setStage("Analyzing skin tone...");
-      let pixels;
-      if (face.landmarks) {
-        pixels = extractSkinPixelsFromLandmarks(canvas, face.landmarks).pixels;
-      } else {
-        pixels = extractSkinPixels(canvas, face).pixels;
-      }
-      if (pixels.length < 50) throw new Error("INSUFFICIENT_PIXELS");
-
-      const dominant = findDominantSkinColor(pixels);
-      if (!dominant) throw new Error("COLOR_ANALYSIS_FAILED");
-
-      setStage("Classifying...");
-      const skinTone = classifySkinTone(dominant.lab);
-
-      const faceCoverage = (face.width * face.height) / (canvas.width * canvas.height);
-      const confidence = calculateConfidence(dominant, faceCoverage, pixels.length);
-
-      const analysisResult = {
-        skinTone,
-        confidence,
-        lab: dominant.lab,
-        rgb: dominant.rgb,
-        faceDetected: true,
-        pixelCount: pixels.length,
-        age: face.age || null,
-        detectedGender: face.gender || null,
-        genderProbability: face.genderProbability || null,
-      };
-
-      setResult(analysisResult);
-      return analysisResult;
-    } catch (err) {
-      const msg = ERROR_MESSAGES[err.message] || ERROR_MESSAGES.COLOR_ANALYSIS_FAILED;
-      setError(msg);
-      throw err;
-    } finally {
-      setIsAnalyzing(false);
-      setStage("");
-    }
-  }, []);
+  /** Analyze directly from a canvas (for live capture — no file needed). */
+  const analyzeFromCanvas = useCallback(
+    (canvas) => run(() => runPipeline(canvas, canvas, setStage)),
+    [run]
+  );
 
   const reset = useCallback(() => {
     setResult(null);

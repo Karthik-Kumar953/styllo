@@ -1,0 +1,6 @@
+# Model weights and WASM runtimes are fetched locally by
+#   npm run setup:mirror-models
+# and are never committed (size, and licences still under review).
+*
+!.gitignore
+!README.md

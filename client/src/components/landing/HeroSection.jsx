@@ -112,7 +112,7 @@ export default function HeroSection({ onGetStarted }) {
           className="flex flex-wrap items-center justify-center gap-6 text-xs text-zinc-500"
         >
           <span className="flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-emerald-400" /> 100% Private
+            <Shield className="w-3.5 h-3.5 text-emerald-400" /> Selfie stays on your device
           </span>
           <span className="flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-accent-400" /> Instant Results

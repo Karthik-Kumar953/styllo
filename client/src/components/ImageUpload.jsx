@@ -40,7 +40,7 @@ export default function ImageUpload({ onImageSelect, onBack }) {
           Upload Your <span className="gradient-text">Photo</span>
         </h2>
         <p className="text-zinc-400 text-sm max-w-sm mx-auto">
-          A clear, well-lit selfie works best for accurate skin tone analysis.
+          A clear, well-lit selfie gives the best results. Skin tone is an estimate and you can adjust it.
         </p>
       </motion.div>
 
@@ -50,9 +50,13 @@ export default function ImageUpload({ onImageSelect, onBack }) {
         onDragLeave={() => setDragActive(false)}
         onDrop={onDrop}
         onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); } }}
+        role="button"
+        tabIndex={0}
+        aria-label="Choose a photo to upload, or drag and drop one here"
         whileHover={{ scale: 1.01 }}
         whileTap={{ scale: 0.99 }}
-        className={`cursor-pointer w-full max-w-md aspect-[4/5] rounded-2xl cursor-pointer transition-all duration-300 flex flex-col items-center justify-center gap-4
+        className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 cursor-pointer w-full max-w-md aspect-[4/5] rounded-2xl transition-all duration-300 flex flex-col items-center justify-center gap-4
           ${dragActive
             ? "border-2 border-primary-400 bg-primary-500/10 shadow-xl shadow-primary-500/10"
             : "glass hover:bg-white/[0.04] glow-purple"
@@ -111,7 +115,7 @@ export default function ImageUpload({ onImageSelect, onBack }) {
       )}
 
       <p className="flex items-center gap-1.5 text-zinc-600 text-xs text-center">
-        <Shield className="w-3.5 h-3.5 text-emerald-500" /> Processed entirely in your browser. Never uploaded.
+        <Shield className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> Your photo is analysed on your device and is not uploaded. Only the detected skin tone, undertone and a quality score are sent to generate style advice.
       </p>
     </div>
   );

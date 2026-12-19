@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { getTrends } from "../services/api";
 import { generateTrendAffiliateLink } from "../utils/affiliateLinks";
+import { SKIN_TONE_IDS, UNDERTONES } from "../utils/skinTones";
 
 export default function TrendRadar({ onBack }) {
   const [profile, setProfile] = useState({ skinTone: "", gender: "", undertone: "", stylePreferences: [] });
@@ -29,7 +30,8 @@ export default function TrendRadar({ onBack }) {
     setLoading(true);
     setError("");
     try {
-      const res = await getTrends(profile.skinTone ? profile : null);
+      const hasProfile = profile.skinTone || profile.gender || profile.undertone || profile.stylePreferences.length > 0;
+      const res = await getTrends(hasProfile ? profile : null);
       setResult(res.trends);
     } catch (err) {
       setError(err.message || "Failed to load trends.");
@@ -44,7 +46,7 @@ export default function TrendRadar({ onBack }) {
         <h2 className="text-2xl sm:text-3xl font-display font-bold text-white">
           Trend <span className="gradient-text">Radar</span>
         </h2>
-        <p className="text-zinc-500 text-sm">Discover what's trending this season — personalized for you</p>
+        <p className="text-zinc-500 text-sm">AI-generated trend ideas for this season, tailored to your profile</p>
       </div>
 
       {!result ? (
@@ -58,7 +60,7 @@ export default function TrendRadar({ onBack }) {
               <select value={profile.skinTone} onChange={e => setProfile(p => ({ ...p, skinTone: e.target.value }))}
                 className="cursor-pointer generic-input text-xs">
                 <option value="">Skin Tone</option>
-                {["Fair", "Light", "Medium", "Olive", "Deep", "Dark"].map(t => <option key={t} value={t}>{t}</option>)}
+                {SKIN_TONE_IDS.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
               <select value={profile.gender} onChange={e => setProfile(p => ({ ...p, gender: e.target.value }))}
                 className="cursor-pointer generic-input text-xs">
@@ -68,7 +70,7 @@ export default function TrendRadar({ onBack }) {
               <select value={profile.undertone} onChange={e => setProfile(p => ({ ...p, undertone: e.target.value }))}
                 className="cursor-pointer generic-input text-xs">
                 <option value="">Undertone</option>
-                {["Warm", "Cool", "Neutral"].map(u => <option key={u} value={u}>{u}</option>)}
+                {UNDERTONES.map(u => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
 
@@ -119,6 +121,11 @@ export default function TrendRadar({ onBack }) {
       ) : (
         /* ─── Results ─── */
         <div className="flex flex-col gap-6">
+          {/* Honest framing: model output, not market data */}
+          <div role="note" className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-200">
+            These trends are AI-generated styling inspiration. They are not sourced from sales, search or runway data, and the star ratings are the AI's own opinion.
+          </div>
+
           {/* Season & Summary */}
           <div className="glass rounded-2xl p-6 border border-white/5 text-center">
             <p className="text-xs font-bold uppercase tracking-widest text-primary-400 mb-1">
@@ -155,7 +162,7 @@ export default function TrendRadar({ onBack }) {
                     <h4 className="font-display font-bold text-white text-base">{trend.name}</h4>
                     <p className="text-xs text-zinc-500 mt-0.5">{trend.description}</p>
                   </div>
-                  <div className="flex items-center gap-1 ml-3 shrink-0">
+                  <div className="flex items-center gap-1 ml-3 shrink-0" role="img" aria-label={`AI rating: ${trend.rating || 0} out of 5`} title="AI's own rating, not measured popularity">
                     {Array.from({ length: 5 }).map((_, j) => (
                       <Star key={j} className={`w-3 h-3 ${j < (trend.rating || 0) ? "text-amber-400 fill-amber-400" : "text-zinc-700"}`} />
                     ))}

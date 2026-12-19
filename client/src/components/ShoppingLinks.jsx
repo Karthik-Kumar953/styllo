@@ -2,8 +2,9 @@ import { motion } from "framer-motion";
 import { ShoppingBag, ExternalLink } from "lucide-react";
 import { generateShoppingLinks } from "../utils/affiliateLinks";
 
-export default function ShoppingLinks({ skinTone, gender, outfitSuggestions }) {
-  const outfitsWithLinks = generateShoppingLinks(skinTone, gender, outfitSuggestions);
+// skinTone/gender are accepted for backwards compatibility but never used: search links use item text only.
+export default function ShoppingLinks({ outfitSuggestions }) {
+  const outfitsWithLinks = generateShoppingLinks(outfitSuggestions);
 
   if (outfitsWithLinks.length === 0) return null;
 

@@ -6,7 +6,7 @@ const steps = [
     icon: Camera,
     num: "01",
     title: "Upload Your Selfie",
-    desc: "Take or upload a clear, well-lit photo. It stays on your device — never uploaded anywhere.",
+    desc: "Take or upload a clear, well-lit photo. The photo is analysed on your device and is not uploaded.",
     color: "from-violet-500 to-purple-600",
   },
   {

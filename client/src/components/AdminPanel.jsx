@@ -7,10 +7,22 @@ import {
 import {
   LayoutDashboard, Users, Activity, Palette, Shirt, Clock,
   TrendingUp, RefreshCw, Loader2, AlertCircle,
-  ArrowLeft,
+  ArrowLeft, Lock,
 } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
+const TOKEN_KEY = "styllo_admin_token";
+
+// The admin token lives in sessionStorage only (cleared when the tab closes).
+function readToken() {
+  try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+}
+function writeToken(token) {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch { /* storage unavailable: token stays in memory only */ }
+}
 
 // Chart colors
 const COLORS = ["#a855f7", "#ec4899", "#06b6d4", "#f59e0b", "#10b981", "#6366f1", "#f43f5e", "#14b8a6"];
@@ -47,21 +59,43 @@ export default function AdminPanel({ onBack }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
+  const [unauthorized, setUnauthorized] = useState(false);
+  const [tokenInput, setTokenInput] = useState("");
+  const [hadToken, setHadToken] = useState(false);
 
-  const fetchStats = async () => {
+  const fetchStats = async (tokenOverride) => {
+    const token = typeof tokenOverride === "string" ? tokenOverride : readToken();
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/admin/stats`);
-      if (!res.ok) throw new Error(`Server error (${res.status})`);
-      const data = await res.json();
-      if (data.success) setStats(data.stats);
-      else throw new Error(data.message);
+      const res = await fetch(`${API_BASE}/api/admin/stats`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.status === 401) {
+        writeToken("");
+        setStats(null);
+        setHadToken(Boolean(token));
+        setUnauthorized(true);
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || `Server error (${res.status})`);
+      setUnauthorized(false);
+      setStats(data.stats);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const submitToken = (e) => {
+    e.preventDefault();
+    const token = tokenInput.trim();
+    if (!token) return;
+    writeToken(token);
+    setTokenInput("");
+    fetchStats(token);
   };
 
   useEffect(() => { fetchStats(); }, []);
@@ -86,7 +120,7 @@ export default function AdminPanel({ onBack }) {
             <Activity className="w-4 h-4 text-primary-400" />
             <span className="font-display font-bold text-xs sm:text-sm gradient-text">Styllo Admin</span>
           </div>
-          <button onClick={fetchStats} className="cursor-pointer flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm text-zinc-400 hover:text-white transition-colors">
+          <button onClick={() => fetchStats()} className="cursor-pointer flex items-center gap-1 sm:gap-1.5 text-xs sm:text-sm text-zinc-400 hover:text-white transition-colors">
             <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${loading ? "animate-spin" : ""}`} /> <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>
@@ -136,11 +170,34 @@ export default function AdminPanel({ onBack }) {
             </div>
           )}
 
+          {unauthorized && !loading && (
+            <form onSubmit={submitToken} className="flex flex-col items-center justify-center min-h-64 gap-4 max-w-sm mx-auto py-10">
+              <Lock className="w-8 h-8 text-primary-400" />
+              <h2 className="text-lg font-display font-bold">Admin access required</h2>
+              <p role="alert" className="text-zinc-400 text-sm text-center px-4">
+                {hadToken ? "That admin token was not accepted (401). Check it and try again." : "Enter the admin token to view the dashboard (401 Unauthorized)."}
+              </p>
+              <label htmlFor="admin-token" className="sr-only">Admin token</label>
+              <input
+                id="admin-token"
+                type="password"
+                autoComplete="off"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder="Admin token"
+                className="w-full px-3 py-2 rounded-lg bg-surface-900 border border-white/10 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-primary-500"
+              />
+              <button type="submit" disabled={!tokenInput.trim()} className="cursor-pointer px-4 py-2 rounded-lg bg-primary-600/20 text-primary-300 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                Unlock
+              </button>
+            </form>
+          )}
+
           {error && (
             <div className="flex flex-col items-center justify-center h-64 gap-4">
               <AlertCircle className="w-8 h-8 text-red-400" />
               <p className="text-red-300 text-sm text-center px-4">{error}</p>
-              <button onClick={fetchStats} className="cursor-pointer px-4 py-2 rounded-lg bg-primary-600/20 text-primary-300 text-sm">
+              <button onClick={() => fetchStats()} className="cursor-pointer px-4 py-2 rounded-lg bg-primary-600/20 text-primary-300 text-sm">
                 Retry
               </button>
             </div>

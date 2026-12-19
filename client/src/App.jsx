@@ -1,7 +1,7 @@
-import { useState, useCallback, useEffect } from "react";
-import { Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { useState, useCallback, useEffect, lazy, Suspense } from "react";
+import { Routes, Route, useNavigate, useLocation, Navigate, Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Sparkles, ArrowLeft, Camera, Upload, MessageSquare, ClipboardList, Search, Radar } from "lucide-react";
+import { Sparkles, ArrowLeft, Camera, Upload, MessageSquare, ClipboardList, Search, Radar, Shirt, Loader2 } from "lucide-react";
 
 // Landing page
 import Navbar from "./components/landing/Navbar";
@@ -27,6 +27,25 @@ import TrendRadar from "./components/TrendRadar";
 // API
 import { getRecommendationsFromText, getRecommendationsFromForm } from "./services/api";
 
+// Styllo 2.0 Mirror (beta) — loaded on demand, separate from the analyzer flow
+const MirrorFlow = lazy(() => import("./mirror/MirrorFlow"));
+// Platform modules (each mounts its own AppShell + AuthProvider)
+const AuthPage = lazy(() => import("./platform/AuthPage.jsx"));
+const MarketplaceApp = lazy(() => import("./marketplace/MarketplaceApp.jsx"));
+const MerchantApp = lazy(() => import("./merchant/MerchantApp.jsx"));
+const StylistApp = lazy(() => import("./stylist/StylistApp.jsx"));
+const AnalyticsApp = lazy(() => import("./analytics/AnalyticsApp.jsx"));
+const KioskApp = lazy(() => import("./kiosk/KioskApp.jsx"));
+const WardrobeApp = lazy(() => import("./wardrobe/WardrobeApp.jsx"));
+const SuppliersApp = lazy(() => import("./suppliers/SuppliersApp.jsx"));
+const DevelopersApp = lazy(() => import("./developers/DevelopersApp.jsx"));
+const StorefrontApp = lazy(() => import("./storefront/StorefrontApp.jsx"));
+const StorefrontAdmin = lazy(() => import("./storefront/StorefrontAdmin.jsx"));
+
+// M2C PWA: offline / update banner (app root) and user-triggered install prompt (landing)
+import OfflineBanner from "./pwa/OfflineBanner.jsx";
+import InstallPrompt from "./pwa/InstallPrompt.jsx";
+
 const pageVariants = {
   initial: { opacity: 0, y: 30, scale: 0.97 },
   animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: "easeOut" } },
@@ -35,10 +54,41 @@ const pageVariants = {
 
 export default function App() {
   return (
+    <>
+    <OfflineBanner />
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/analyze/*" element={<AnalyzerFlow />} />
+      <Route
+        path="/mirror"
+        element={
+          <Suspense fallback={<MirrorLoading />}>
+            <MirrorFlow />
+          </Suspense>
+        }
+      />
+      <Route path="/login" element={<Suspense fallback={<MirrorLoading />}><AuthPage /></Suspense>} />
+      <Route path="/shop/*" element={<Suspense fallback={<MirrorLoading />}><MarketplaceApp /></Suspense>} />
+      <Route path="/merchant/*" element={<Suspense fallback={<MirrorLoading />}><MerchantApp /></Suspense>} />
+      <Route path="/stylist" element={<Suspense fallback={<MirrorLoading />}><StylistApp /></Suspense>} />
+      <Route path="/analytics/*" element={<Suspense fallback={<MirrorLoading />}><AnalyticsApp /></Suspense>} />
+      <Route path="/kiosk/*" element={<Suspense fallback={<MirrorLoading />}><KioskApp /></Suspense>} />
+      <Route path="/wardrobe/*" element={<Suspense fallback={<MirrorLoading />}><WardrobeApp /></Suspense>} />
+      <Route path="/suppliers/*" element={<Suspense fallback={<MirrorLoading />}><SuppliersApp /></Suspense>} />
+      <Route path="/developers/*" element={<Suspense fallback={<MirrorLoading />}><DevelopersApp /></Suspense>} />
+      <Route path="/store/:slug/*" element={<Suspense fallback={<MirrorLoading />}><StorefrontApp /></Suspense>} />
+      <Route path="/merchant-store/*" element={<Suspense fallback={<MirrorLoading />}><StorefrontAdmin /></Suspense>} />
     </Routes>
+    </>
+  );
+}
+
+function MirrorLoading() {
+  return (
+    <div className="min-h-screen w-full bg-surface-950 flex items-center justify-center" role="status">
+      <Loader2 className="w-6 h-6 text-primary-400 motion-safe:animate-spin" aria-hidden="true" />
+      <span className="sr-only">Loading Mirror…</span>
+    </div>
   );
 }
 
@@ -50,6 +100,7 @@ function LandingPage() {
   return (
     <div className="min-h-screen w-full bg-surface-950">
       <Navbar onGetStarted={goToAnalyzer} />
+      <InstallPrompt />
       <HeroSection onGetStarted={goToAnalyzer} />
       <Features />
       <HowItWorks />
@@ -84,7 +135,7 @@ function AnalyzerFlow() {
   // Photo paths — skip gender selection, go straight to analysis
   const handleImageSelect = useCallback((file) => {
     setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    setImagePreview(null); // no preview is shown, so no object URL is created (and none can leak)
     navigate("/analyze/analyzing");
   }, [navigate]);
 
@@ -167,6 +218,7 @@ function AnalyzerFlow() {
                   onForm={() => navigate("/analyze/form")}
                   onDecode={() => navigate("/analyze/decode")}
                   onTrends={() => navigate("/analyze/trends")}
+                  onMirror={() => navigate("/mirror")}
                 />
               </motion.div>
             } />
@@ -216,9 +268,14 @@ function AnalyzerFlow() {
             } />
 
             <Route path="results" element={
-              <motion.div {...pageVariants}>
-                <ResultsView data={analysisResult} gender={gender} onGenderChange={setGender} onRestart={handleRestart} />
-              </motion.div>
+              // No analysis in memory (direct link or reload): go back to the mode chooser instead of a blank page.
+              analysisResult?.recommendations ? (
+                <motion.div {...pageVariants}>
+                  <ResultsView data={analysisResult} gender={gender} onGenderChange={setGender} onDataChange={setAnalysisResult} onRestart={handleRestart} />
+                </motion.div>
+              ) : (
+                <Navigate to="/analyze" replace />
+              )
             } />
           </Routes>
         </AnimatePresence>
@@ -289,10 +346,20 @@ const modes = [
     badge: "LIVE",
     onClickKey: "onTrends",
   },
+  {
+    key: "mirror",
+    icon: Shirt,
+    label: "Mirror (beta)",
+    desc: "Photograph yourself and a shirt. Try-on preview comes next",
+    gradient: "from-fuchsia-500 to-primary-600",
+    shadow: "shadow-fuchsia-500/20",
+    badge: "BETA",
+    onClickKey: "onMirror",
+  },
 ];
 
-function ChooseMode({ onCamera, onUpload, onText, onForm, onDecode, onTrends }) {
-  const handlers = { onCamera, onUpload, onText, onForm, onDecode, onTrends };
+function ChooseMode({ onCamera, onUpload, onText, onForm, onDecode, onTrends, onMirror }) {
+  const handlers = { onCamera, onUpload, onText, onForm, onDecode, onTrends, onMirror };
 
   return (
     <div className="w-full flex flex-col items-center gap-6 pt-8">
@@ -329,8 +396,13 @@ function ChooseMode({ onCamera, onUpload, onText, onForm, onDecode, onTrends }) 
       </div>
 
       <p className="text-zinc-600 text-xs text-center mt-2">
-        🔒 Your photo never leaves your device — all processing happens in the browser
+        🔒 Selfie analysis runs on your device; only the detected tone and undertone are sent for advice. Outfit-photo decoding and Mirror previews send images only after you confirm.
       </p>
+      <nav aria-label="More from Styllo" className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
+        <Link to="/shop" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white">Shop in-stock clothes near you →</Link>
+        <Link to="/stylist" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white">Ask the stylist →</Link>
+        <Link to="/wardrobe" className="inline-flex min-h-11 items-center text-zinc-400 hover:text-white">My wardrobe →</Link>
+      </nav>
     </div>
   );
 }

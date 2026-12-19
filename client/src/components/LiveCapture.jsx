@@ -2,6 +2,18 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Camera, X, Aperture, SwitchCamera, AlertCircle, Loader2, RotateCcw, Check } from "lucide-react";
 import { detectFaceLive, loadModels } from "../engine/faceDetection";
+import { markLiveCapture } from "../utils/captureSource";
+
+/** Returns a user-facing reason the camera cannot be used here, or null. */
+export function cameraUnavailableReason() {
+  if (typeof window !== "undefined" && window.isSecureContext === false) {
+    return "The camera needs a secure (HTTPS) connection. Open Styllo over HTTPS, or go back and upload a photo instead.";
+  }
+  if (typeof navigator === "undefined" || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    return "This browser or device doesn't support camera access. Go back and upload a photo instead.";
+  }
+  return null;
+}
 
 export default function LiveCapture({ onCapture, onBack }) {
   const videoRef = useRef(null);
@@ -13,6 +25,8 @@ export default function LiveCapture({ onCapture, onBack }) {
   const [cameraReady, setCameraReady] = useState(false);
   const [faceDetected, setFaceDetected] = useState(false);
   const [error, setError] = useState(null);
+  // The camera (and its permission prompt) starts only after an explicit tap.
+  const [started, setStarted] = useState(false);
   const [facingMode, setFacingMode] = useState("user");
   const [modelsReady, setModelsReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -30,11 +44,16 @@ export default function LiveCapture({ onCapture, onBack }) {
 
   // Start camera
   useEffect(() => {
-    if (capturedPreview) return; // Don't start camera when in preview mode
+    if (!started || capturedPreview) return; // wait for the Start tap; none in preview mode
 
     let cancelled = false;
 
     async function startCamera() {
+      const unavailable = cameraUnavailableReason();
+      if (unavailable) {
+        setError(unavailable);
+        return;
+      }
       try {
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((t) => t.stop());
@@ -57,8 +76,12 @@ export default function LiveCapture({ onCapture, onBack }) {
         }
       } catch (err) {
         if (!cancelled) {
-          if (err.name === "NotAllowedError") {
+          if (err.name === "NotAllowedError" || err.name === "SecurityError") {
             setError("Camera access denied. Please allow camera access in your browser settings.");
+          } else if (err.name === "NotFoundError" || err.name === "OverconstrainedError") {
+            setError("No camera was found on this device. Go back and upload a photo instead.");
+          } else if (err.name === "NotReadableError") {
+            setError("The camera is in use by another app. Close it and try again.");
           } else {
             setError("Could not access camera. Please check your device.");
           }
@@ -72,7 +95,7 @@ export default function LiveCapture({ onCapture, onBack }) {
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [facingMode, capturedPreview]);
+  }, [started, facingMode, capturedPreview]);
 
   // Live face detection loop
   useEffect(() => {
@@ -137,7 +160,7 @@ export default function LiveCapture({ onCapture, onBack }) {
 
     canvas.toBlob((blob) => {
       if (blob) {
-        const file = new File([blob], "live-capture.jpg", { type: "image/jpeg" });
+        const file = markLiveCapture(new File([blob], "live-capture.jpg", { type: "image/jpeg" }));
         const preview = canvas.toDataURL("image/jpeg", 0.9);
 
         // Stop camera
@@ -239,6 +262,39 @@ export default function LiveCapture({ onCapture, onBack }) {
         <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors mt-1">
           <X className="w-3.5 h-3.5" /> Cancel
         </button>
+      </div>
+    );
+  }
+
+  // ── Ready screen: explicit consent tap before touching the camera ──
+  if (!started) {
+    const unavailable = cameraUnavailableReason();
+    return (
+      <div className="w-full flex flex-col items-center gap-5 pt-12 text-center" data-testid="live-capture-start">
+        <div className="w-16 h-16 rounded-full bg-primary-500/15 flex items-center justify-center">
+          <Camera className="w-7 h-7 text-primary-300" aria-hidden="true" />
+        </div>
+        <div>
+          <h2 className="text-2xl font-display font-bold text-white mb-1">
+            Live <span className="gradient-text">Capture</span>
+          </h2>
+          <p className="text-zinc-400 text-sm max-w-xs mx-auto">
+            Styllo uses your camera only to take one photo on this device. Nothing starts until you tap below.
+          </p>
+        </div>
+        {unavailable && <p role="alert" className="text-red-300 text-sm max-w-xs">{unavailable}</p>}
+        <div className="flex gap-3">
+          <button onClick={onBack} className="min-h-11 px-6 py-2.5 rounded-full glass text-zinc-300 text-sm hover:bg-white/[0.04] transition-colors">
+            Go Back
+          </button>
+          <button
+            onClick={() => setStarted(true)}
+            disabled={!!unavailable}
+            className="min-h-11 flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-primary-600 to-rose-500 text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Camera className="w-4 h-4" aria-hidden="true" /> Start camera
+          </button>
+        </div>
       </div>
     );
   }

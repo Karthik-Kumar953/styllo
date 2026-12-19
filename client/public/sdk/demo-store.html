@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo store - Styllo SDK integration example</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: dark; --bg:#0b0b10; --card:#14141c; --line:rgba(255,255,255,.1); --text:#e4e4e7; --mute:#a1a1aa; --accent:#8b5cf6; --accent2:#f43f5e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  a { color:#c4b5fd; }
+  .banner { background:#78350f; color:#fef3c7; padding:10px 16px; text-align:center; font-weight:600; font-size:14px; }
+  header, main { max-width:1100px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.5rem; margin:.25rem 0; }
+  h2 { font-size:1.1rem; margin:0 0 .5rem; }
+  .muted { color:var(--mute); font-size:14px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:16px; }
+  .row { display:grid; gap:12px; grid-template-columns:1fr; }
+  @media (min-width:700px) { .row { grid-template-columns:1fr 1fr; } }
+  label { display:block; font-size:13px; font-weight:600; margin-bottom:4px; }
+  input { width:100%; min-height:44px; padding:8px 12px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--text); font:inherit; }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline:2px solid #c4b5fd; outline-offset:2px; }
+  button { min-height:44px; padding:8px 16px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.06); color:var(--text); font:600 14px system-ui,sans-serif; cursor:pointer; }
+  button.primary { border:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); list-style:none; margin:0; padding:0; }
+  .item { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .swatch { aspect-ratio:4/5; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; letter-spacing:.04em; }
+  .price { font-weight:700; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; background:#78350f; color:#fef3c7; }
+  pre { margin:0; max-height:200px; overflow:auto; font:12px/1.5 ui-monospace,Consolas,monospace; background:rgba(0,0,0,.35); padding:12px; border-radius:12px; white-space:pre-wrap; }
+  #status { min-height:1.5em; font-size:14px; }
+  .err { color:#fca5a5; }
+</style>
+</head>
+<body>
+<div class="banner" role="note">DEMO STORE &mdash; sample products for testing the Styllo SDK. Nothing here can be bought.</div>
+<header>
+  <h1>Maison Demo <span class="tag">Demo data</span></h1>
+  <p class="muted">A static page that shows how a storefront uses <code>styllo.js</code>. Enter your <strong>publishable</strong> test key (<code>pk_test_&hellip;</code>) below, then press "Try it on". The hosted Styllo Mirror opens with the product; your customer's camera and consent are handled inside Mirror, never by this page.</p>
+</header>
+<main id="main">
+  <section class="panel" aria-labelledby="cfg-h">
+    <h2 id="cfg-h">1. Connect your key</h2>
+    <form id="cfg" class="row" autocomplete="off">
+      <div>
+        <label for="key">Publishable key</label>
+        <input id="key" name="key" placeholder="pk_test_..." spellcheck="false" autocapitalize="off" required aria-describedby="key-hint">
+        <p id="key-hint" class="muted">Create one in the <a href="/developers/keys">developer portal</a> and add this page's origin to its allowed origins (Styllo's own origin is always allowed). Never paste a secret key (<code>sk_</code>) here.</p>
+      </div>
+      <div>
+        <label for="base">API base URL</label>
+        <input id="base" name="base" type="url" spellcheck="false" required>
+        <p class="muted">Where the Styllo API runs. Defaults to this page's origin.</p>
+      </div>
+      <div>
+        <button class="primary" type="submit">Save</button>
+      </div>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section aria-labelledby="shop-h">
+    <h2 id="shop-h">2. Sample products</h2>
+    <ul class="grid" id="grid"></ul>
+  </section>
+
+  <section class="panel" aria-labelledby="log-h" style="margin-top:16px">
+    <h2 id="log-h">SDK events</h2>
+    <pre id="log" aria-live="polite">Waiting for events...</pre>
+  </section>
+</main>
+
+<script src="/sdk/styllo.js"></script>
+<script>
+(function () {
+  // Sample catalog: local data only. The product object gives the hosted Mirror its context
+  // when the item is not in your Styllo catalog; if it is, pass your own productId/SKU instead.
+  var PRODUCTS = [
+    { id: "DEMO-LINEN-SHIRT", name: "Linen shirt", category: "shirt", color: "white", price: "1,499", bg: "linear-gradient(135deg,#6d28d9,#be185d)" },
+    { id: "DEMO-DENIM-JACKET", name: "Denim jacket", category: "jacket", color: "blue", price: "3,299", bg: "linear-gradient(135deg,#1d4ed8,#0e7490)" },
+    { id: "DEMO-KNIT-POLO", name: "Knit polo", category: "tshirt", color: "green", price: "1,899", bg: "linear-gradient(135deg,#047857,#4d7c0f)" },
+    { id: "DEMO-SILK-KURTA", name: "Silk kurta", category: "kurta", color: "maroon", price: "2,799", bg: "linear-gradient(135deg,#9f1239,#b45309)" }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var logEl = $("log"), statusEl = $("status"), lines = [];
+  function log(name, data) {
+    lines.push(new Date().toLocaleTimeString() + "  " + name + (data ? "  " + JSON.stringify(data) : ""));
+    logEl.textContent = lines.slice(-30).join("\n");
+  }
+  function setStatus(text, bad) { statusEl.textContent = text; statusEl.className = bad ? "err" : ""; }
+
+  $("base").value = location.origin;
+  try { $("key").value = sessionStorage.getItem("styllo_demo_pk") || ""; } catch (e) {}
+
+  ["ready", "session", "open", "close", "error"].forEach(function (n) {
+    Styllo.on(n, function (d) { log(n, d); });
+  });
+
+  var ready = false;
+  function connect() {
+    var key = $("key").value.trim();
+    try {
+      Styllo.init({ publishableKey: key, apiBase: $("base").value.trim() });
+      try { sessionStorage.setItem("styllo_demo_pk", key); } catch (e) {}
+      ready = true;
+      setStatus("Connected. Pick a product and press Try it on.");
+    } catch (e) {
+      ready = false;
+      setStatus(e.message, true);
+    }
+    return ready;
+  }
+  $("cfg").addEventListener("submit", function (e) { e.preventDefault(); connect(); });
+
+  var grid = $("grid");
+  PRODUCTS.forEach(function (p) {
+    var li = document.createElement("li");
+    li.className = "item";
+    li.innerHTML = '<div class="swatch" role="img" aria-label="Sample ' + p.name + ' (placeholder image)"></div>' +
+      '<div><strong></strong><div class="muted"></div></div><div class="price"></div>' +
+      '<span class="tag">Demo data</span><button class="primary" type="button">Try it on</button>';
+    li.querySelector(".swatch").style.background = p.bg;
+    li.querySelector(".swatch").textContent = p.category.toUpperCase();
+    li.querySelector("strong").textContent = p.name;
+    li.querySelector(".muted").textContent = p.color + " " + p.category;
+    li.querySelector(".price").textContent = "Rs " + p.price + " (sample)";
+    li.querySelector("button").setAttribute("aria-label", "Try on " + p.name);
+    li.querySelector("button").addEventListener("click", function () {
+      if (!ready && !connect()) { $("key").focus(); return; }
+      setStatus("Starting a try-on session...");
+      Styllo.tryOn({
+        productId: p.id,
+        product: { name: p.name, category: p.category, color: p.color }
+      }).then(function () {
+        setStatus("Try-on opened. Close it any time with the Close button or Esc.");
+      }, function (err) {
+        setStatus(err.message || "Could not start the try-on.", true);
+      });
+    });
+    grid.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

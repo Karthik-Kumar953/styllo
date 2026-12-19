@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
+import { SKIN_TONES as SHARED_SKIN_TONES } from "../utils/skinTones";
 import { 
   User, Calendar, Palette, Sparkles, Shirt, 
   ShoppingBag, Target, Info, ArrowLeft, Send, 
@@ -15,14 +16,7 @@ import {
 
 const GENDERS = ["Male", "Female", "Non-binary"];
 const AGE_RANGES = ["18-24", "25-34", "35-44", "45-54", "55+"];
-const SKIN_TONES = [
-  { id: "Fair", color: "#FDDCB5" },
-  { id: "Light", color: "#E8C9A0" },
-  { id: "Medium", color: "#D4A574" },
-  { id: "Olive", color: "#A67C52" },
-  { id: "Deep", color: "#8B5E3C" },
-  { id: "Dark", color: "#6B4226" },
-];
+const SKIN_TONES = SHARED_SKIN_TONES.map((t) => ({ id: t.id, color: t.hex }));
 const UNDERTONES = [
   { id: "Warm", label: "Warm", icon: ThermometerSun },
   { id: "Cool", label: "Cool", icon: ThermometerSnowflake },
@@ -131,7 +125,11 @@ export default function StyleForm({ onSubmit, onBack }) {
                   <button
                     key={t.id}
                     onClick={() => update("skinTone", t.id)}
-                    className={`cursor-pointer w-10 h-10 rounded-lg transition-all border-2 relative flex items-center justify-center ${
+                    type="button"
+                    aria-label={`${t.id} skin tone`}
+                    aria-pressed={form.skinTone === t.id}
+                    title={t.id}
+                    className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 cursor-pointer w-10 h-10 rounded-lg transition-all border-2 relative flex items-center justify-center ${
                       form.skinTone === t.id ? "border-primary-500 scale-110 shadow-md ring-1 ring-primary-500/20" : "border-transparent hover:scale-105"
                     }`}
                     style={{ backgroundColor: t.color }}

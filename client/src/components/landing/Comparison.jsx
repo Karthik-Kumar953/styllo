@@ -5,7 +5,7 @@ const rows = [
   { feature: "Personalized to Skin Tone", trad: true, generic: false, styllo: true },
   { feature: "Color Science (LAB Space)", trad: false, generic: false, styllo: true },
   { feature: "AI-Powered Recommendations", trad: false, generic: "partial", styllo: true },
-  { feature: "100% Privacy (No Uploads)", trad: "na", generic: false, styllo: true },
+  { feature: "Selfie stays on your device", trad: "na", generic: false, styllo: true },
   { feature: "Instant Results", trad: false, generic: true, styllo: true },
   { feature: "Direct Shopping Links", trad: false, generic: false, styllo: true },
   { feature: "Free to Use", trad: false, generic: "partial", styllo: true },

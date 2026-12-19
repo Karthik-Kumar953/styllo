@@ -1,8 +1,47 @@
 const express = require("express");
 const { connectDB } = require("../config/db");
 const Session = require("../models/Session");
+const { requireAdmin } = require("../middleware/adminAuth");
 
 const router = express.Router();
+
+// Every admin route requires the ADMIN_TOKEN bearer (see middleware/adminAuth.js).
+router.use(requireAdmin);
+
+/** Coarse, non-identifying view of a session for the dashboard. No free text, no results. */
+function toRecentSession(s) {
+  const p = s.userProfile || {};
+  return {
+    sessionId: s.sessionId,
+    mode: s.mode,
+    durationMs: s.durationMs,
+    createdAt: s.createdAt,
+    aiModel: s.aiModel,
+    userProfile: {
+      gender: p.gender,
+      skinTone: p.skinTone,
+      undertone: p.undertone,
+      ageRange: p.ageRange,
+      occasion: p.occasion,
+      budget: p.budget,
+    },
+  };
+}
+
+/**
+ * GET /api/admin/ai-status — Groq key/model availability. Free (lists models, no generation),
+ * cached for 10 minutes, sanitized (never contains the key).
+ */
+router.get("/ai-status", async (_req, res) => {
+  try {
+    const status = await require("../services/groqService").getGroqStatus();
+    return res.json({ success: true, status });
+  } catch (error) {
+    console.error(`Admin ai-status error (${error?.name || "Error"})`);
+    const message = "Failed to read AI status.";
+    return res.status(500).json({ success: false, message, error: { code: "AI_STATUS_FAILED", message } });
+  }
+});
 
 /**
  * GET /api/admin/stats — Comprehensive analytics
@@ -97,7 +136,7 @@ router.get("/stats", async (req, res) => {
       Session.find()
         .sort({ createdAt: -1 })
         .limit(20)
-        .select("sessionId mode userProfile input durationMs createdAt")
+        .select("sessionId mode userProfile durationMs createdAt aiModel")
         .lean(),
     ]);
 
@@ -125,12 +164,13 @@ router.get("/stats", async (req, res) => {
           count: d.count,
         })),
         timeline: filledTimeline,
-        recentSessions,
+        recentSessions: recentSessions.map(toRecentSession),
       },
     });
   } catch (error) {
-    console.error("Admin stats error:", error);
-    return res.status(500).json({ success: false, message: "Failed to fetch stats." });
+    console.error(`Admin stats error (${error?.name || "Error"})`);
+    const message = "Failed to fetch stats.";
+    return res.status(500).json({ success: false, message, error: { code: "STATS_FAILED", message } });
   }
 });
 
@@ -161,3 +201,4 @@ function fillTimelineGaps(timeline) {
 }
 
 module.exports = router;
+module.exports.toRecentSession = toRecentSession;
